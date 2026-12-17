@@ -1,0 +1,1031 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Abyssal Drift - Underwater Jet Submarine</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Rajdhani', sans-serif;
+            background-color: #030712;
+            color: #f3f4f6;
+            touch-action: none;
+            user-select: none;
+            overflow: hidden;
+        }
+        .font-orbitron {
+            font-family: 'Orbitron', sans-serif;
+        }
+        canvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+            background: radial-gradient(circle at center, #071927 0%, #020b14 70%, #000408 100%);
+        }
+        /* Custom UI Glassmorphism */
+        .glass-panel {
+            background: rgba(3, 18, 30, 0.75);
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(6, 182, 212, 0.25);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.5), inset 0 0 12px rgba(6, 182, 212, 0.1);
+        }
+        .neon-glow-cyan {
+            text-shadow: 0 0 10px rgba(6, 182, 212, 0.8), 0 0 20px rgba(6, 182, 212, 0.4);
+        }
+        .neon-glow-pink {
+            text-shadow: 0 0 10px rgba(236, 72, 153, 0.8), 0 0 20px rgba(236, 72, 153, 0.4);
+        }
+        .neon-border-cyan {
+            box-shadow: 0 0 12px rgba(6, 182, 212, 0.4);
+        }
+    </style>
+</head>
+<body class="relative min-h-screen overflow-hidden">
+
+    <!-- Game Canvas -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Overlay HUD (In Game) -->
+    <div id="hud" class="absolute top-0 left-0 w-full h-full pointer-events-none flex flex-col justify-between p-4 sm:p-6 select-none hidden">
+        <!-- Top Stats Bar -->
+        <div class="flex justify-between items-start gap-4 w-full max-w-5xl mx-auto">
+            <!-- Left: Distance & Depth -->
+            <div class="glass-panel rounded-xl p-3 sm:p-4 min-w-[140px] sm:min-w-[180px]">
+                <div class="text-xs uppercase text-cyan-400 font-orbitron tracking-widest">Trench Traveled</div>
+                <div class="text-2xl sm:text-4xl font-bold font-orbitron text-white neon-glow-cyan">
+                    <span id="scoreVal">0</span><span class="text-xs sm:text-sm text-cyan-300 ml-1">m</span>
+                </div>
+                <div class="text-xs text-slate-400 mt-1">Pods Collected: <span id="podCountVal" class="text-emerald-400 font-bold">0</span></div>
+            </div>
+
+            <!-- Center: Warnings / Alerts -->
+            <div id="warningContainer" class="flex flex-col items-center opacity-0 transition-opacity duration-300">
+                <div class="glass-panel border-pink-500/50 bg-pink-950/40 text-pink-400 px-4 py-2 rounded-full flex items-center gap-2 animate-pulse">
+                    <svg class="w-5 h-5 text-pink-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+                    <span class="font-orbitron text-xs sm:text-sm tracking-wider font-bold uppercase" id="warningMsg">LEVIATHAN CLOSING IN!</span>
+                </div>
+            </div>
+
+            <!-- Right: Speedometer & Highscore -->
+            <div class="glass-panel rounded-xl p-3 sm:p-4 min-w-[140px] sm:min-w-[180px] text-right">
+                <div class="text-xs uppercase text-cyan-400 font-orbitron tracking-widest">Speed</div>
+                <div class="text-2xl sm:text-4xl font-bold font-orbitron text-cyan-200">
+                    <span id="speedVal">0</span> <span class="text-xs sm:text-sm text-cyan-400 font-normal">kn</span>
+                </div>
+                <div class="text-xs text-slate-400 mt-1">Best: <span id="bestScoreHUD" class="text-cyan-300 font-bold">0m</span></div>
+            </div>
+        </div>
+
+        <!-- Bottom Status Bar -->
+        <div class="w-full max-w-3xl mx-auto flex flex-col gap-2">
+            <!-- Energy / Booster Gauge -->
+            <div class="glass-panel rounded-xl p-3 flex flex-col gap-1">
+                <div class="flex justify-between items-center text-xs font-orbitron">
+                    <span class="text-cyan-300 flex items-center gap-1.5">
+                        <svg class="w-4 h-4 text-cyan-400" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="even-fill" d="M11.3 1.046A1 1 0 0112 2v5h4a1 1 0 01.82 1.573l-7 10A1 1 0 018 18v-5H4a1 1 0 01-.82-1.573l7-10a1 1 0 011.12-.38z" clip-rule="evenodd"></path></svg>
+                        JET BOOST RESERVES
+                    </span>
+                    <span id="boostPercent" class="text-cyan-400 font-bold">100%</span>
+                </div>
+                <div class="w-full h-3 bg-slate-900/80 rounded-full overflow-hidden p-0.5 border border-cyan-900/50">
+                    <div id="boostBar" class="h-full bg-gradient-to-r from-cyan-600 via-teal-400 to-emerald-400 rounded-full transition-all duration-75 w-full shadow-[0_0_10px_rgba(45,212,191,0.6)]"></div>
+                </div>
+            </div>
+
+            <!-- Controls Helper Badge (Mobile/Desktop) -->
+            <div class="hidden sm:flex justify-between text-[11px] text-slate-400 px-2 font-mono">
+                <span>[W / UP] Thrusters</span>
+                <span>[A/D or LEFT/RIGHT] Steer</span>
+                <span>[SPACE / MOUSE CLICK] Grapple Cable</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Onscreen Touch Controls (Mobile Only) -->
+    <div id="touchControls" class="absolute bottom-4 left-0 w-full px-6 flex justify-between items-end pointer-events-none sm:hidden z-20 hidden">
+        <!-- Steering Wheel / D-Pad Buttons -->
+        <div class="flex gap-3 pointer-events-auto">
+            <button id="btnLeft" class="w-16 h-16 rounded-full glass-panel active:bg-cyan-500/40 text-cyan-300 flex items-center justify-center text-2xl font-bold active:scale-95 transition-transform">◀</button>
+            <button id="btnRight" class="w-16 h-16 rounded-full glass-panel active:bg-cyan-500/40 text-cyan-300 flex items-center justify-center text-2xl font-bold active:scale-95 transition-transform">▶</button>
+        </div>
+        <!-- Boost & Grapple Buttons -->
+        <div class="flex gap-3 pointer-events-auto">
+            <button id="btnGrapple" class="w-16 h-16 rounded-full glass-panel border-pink-500/40 active:bg-pink-500/40 text-pink-300 flex items-center justify-center text-xs font-orbitron font-bold active:scale-95 transition-transform">HOOK</button>
+            <button id="btnBoost" class="w-20 h-20 rounded-full glass-panel border-cyan-400/60 bg-cyan-950/40 active:bg-cyan-400/40 text-cyan-200 flex items-center justify-center text-sm font-orbitron font-bold active:scale-95 transition-transform shadow-[0_0_15px_rgba(6,182,212,0.3)]">BOOST</button>
+        </div>
+    </div>
+
+    <!-- Main Menu Screen -->
+    <div id="mainMenu" class="absolute inset-0 flex items-center justify-center p-4 z-30">
+        <div class="glass-panel max-w-lg w-full rounded-2xl p-6 sm:p-8 flex flex-col items-center text-center border-cyan-500/30 shadow-[0_0_50px_rgba(6,182,212,0.15)]">
+            <div class="w-16 h-16 mb-2 rounded-2xl bg-cyan-950/80 border border-cyan-400/40 flex items-center justify-center text-cyan-400 text-3xl shadow-[0_0_20px_rgba(6,182,212,0.4)]">
+                🚀
+            </div>
+            <h1 class="text-3xl sm:text-5xl font-black font-orbitron text-white tracking-wider mb-1 neon-glow-cyan">
+                ABYSSAL <span class="text-cyan-400">DRIFT</span>
+            </h1>
+            <p class="text-xs sm:text-sm text-cyan-300/80 mb-6 font-mono">High-Speed Deep-Sea Jet Submersible</p>
+
+            <div class="w-full bg-slate-900/60 rounded-xl p-4 text-left text-xs sm:text-sm text-slate-300 space-y-2 border border-slate-800 mb-6">
+                <p class="text-cyan-400 font-bold font-orbitron text-center mb-2">MISSION BRIEFING</p>
+                <div class="flex items-start gap-2">
+                    <span class="text-cyan-400 font-bold">•</span>
+                    <span><strong>Pilot your craft:</strong> Use jet boosters to race through subterranean sea trenches.</span>
+                </div>
+                <div class="flex items-start gap-2">
+                    <span class="text-pink-400 font-bold">•</span>
+                    <span><strong>Grapple Hook:</strong> Hook onto cave walls to swing around sharp turns and slingshot past obstacle hazards.</span>
+                </div>
+                <div class="flex items-start gap-2">
+                    <span class="text-emerald-400 font-bold">•</span>
+                    <span><strong>Outrun the Leviathan:</strong> Stay fast! The apex ocean predator is pursuing you from behind.</span>
+                </div>
+            </div>
+
+            <button id="startBtn" class="w-full py-4 rounded-xl font-orbitron font-bold text-lg text-slate-950 bg-gradient-to-r from-cyan-400 via-teal-300 to-cyan-400 hover:brightness-110 active:scale-[0.98] transition-all shadow-[0_0_25px_rgba(45,212,191,0.5)] cursor-pointer">
+                LAUNCH SUBMERSIBLE
+            </button>
+            <div class="text-xs text-slate-500 mt-4">Best Record: <span id="menuBestScore" class="text-cyan-400 font-bold">0m</span></div>
+        </div>
+    </div>
+
+    <!-- Game Over Screen -->
+    <div id="gameOverMenu" class="absolute inset-0 flex items-center justify-center p-4 z-30 hidden">
+        <div class="glass-panel max-w-md w-full rounded-2xl p-6 sm:p-8 flex flex-col items-center text-center border-pink-500/40 shadow-[0_0_50px_rgba(236,72,153,0.2)]">
+            <div class="w-16 h-16 mb-2 rounded-full bg-pink-950/60 border border-pink-500/50 flex items-center justify-center text-pink-400 text-3xl animate-bounce">
+                💀
+            </div>
+            <h2 class="text-2xl sm:text-4xl font-black font-orbitron text-white tracking-wider mb-1 neon-glow-pink">
+                SUBMERSIBLE DESTROYED
+            </h2>
+            <p id="deathReason" class="text-xs sm:text-sm text-pink-300/80 mb-6 font-mono">Hull breached by cavern wall collision</p>
+
+            <div class="w-full bg-slate-900/80 rounded-xl p-4 flex justify-around border border-slate-800 mb-6">
+                <div>
+                    <div class="text-xs uppercase text-slate-400 font-orbitron">Distance</div>
+                    <div id="finalScore" class="text-2xl font-bold font-orbitron text-cyan-300">0m</div>
+                </div>
+                <div class="border-r border-slate-800"></div>
+                <div>
+                    <div class="text-xs uppercase text-slate-400 font-orbitron">Best Run</div>
+                    <div id="finalBest" class="text-2xl font-bold font-orbitron text-emerald-400">0m</div>
+                </div>
+            </div>
+
+            <button id="restartBtn" class="w-full py-4 rounded-xl font-orbitron font-bold text-lg text-slate-950 bg-gradient-to-r from-cyan-400 to-emerald-400 hover:brightness-110 active:scale-[0.98] transition-all shadow-[0_0_25px_rgba(6,182,212,0.5)] cursor-pointer">
+                REDEPLOY SUBMERSIBLE
+            </button>
+        </div>
+    </div>
+
+    <!-- Audio Synth Logic & Game Logic -->
+    <script>
+        // --- SYNTHESIZED WEB AUDIO SYSTEM ---
+        class AudioSynth {
+            constructor() {
+                this.ctx = null;
+                this.isMuted = false;
+                this.thrusterOsc = null;
+                this.thrusterGain = null;
+                this.initialized = false;
+            }
+
+            init() {
+                if (this.initialized) return;
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (!AudioCtx) return;
+                this.ctx = new AudioCtx();
+                
+                // Continuous Thruster Sound Engine
+                this.thrusterOsc = this.ctx.createOscillator();
+                this.thrusterGain = this.ctx.createGain();
+                
+                this.thrusterOsc.type = 'sawtooth';
+                this.thrusterOsc.frequency.setValueAtTime(45, this.ctx.currentTime);
+                
+                // Low pass filter to simulate deep water sound
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.setValueAtTime(180, this.ctx.currentTime);
+
+                this.thrusterOsc.connect(filter);
+                filter.connect(this.thrusterGain);
+                this.thrusterGain.connect(this.ctx.destination);
+                
+                this.thrusterGain.gain.setValueAtTime(0.001, this.ctx.currentTime);
+                this.thrusterOsc.start();
+                this.initialized = true;
+            }
+
+            setThruster(active) {
+                if (!this.initialized || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                if (active) {
+                    this.thrusterGain.gain.setTargetAtTime(0.15, now, 0.05);
+                    this.thrusterOsc.frequency.setTargetAtTime(75, now, 0.1);
+                } else {
+                    this.thrusterGain.gain.setTargetAtTime(0.001, now, 0.1);
+                    this.thrusterOsc.frequency.setTargetAtTime(40, now, 0.1);
+                }
+            }
+
+            playGrappleLatch() {
+                if (!this.initialized || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(600, now);
+                osc.frequency.exponentialRampToValueAtTime(120, now + 0.15);
+                
+                gain.gain.setValueAtTime(0.3, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.15);
+                
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.15);
+            }
+
+            playPickup() {
+                if (!this.initialized || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(523.25, now); // C5
+                osc.frequency.setValueAtTime(659.25, now + 0.08); // E5
+                osc.frequency.setValueAtTime(783.99, now + 0.16); // G5
+                
+                gain.gain.setValueAtTime(0.2, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+                
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.3);
+            }
+
+            playCrash() {
+                if (!this.initialized || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                
+                // White noise buffer for explosion/impact
+                const bufferSize = this.ctx.sampleRate * 0.5;
+                const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) {
+                    data[i] = Math.random() * 2 - 1;
+                }
+
+                const noise = this.ctx.createBufferSource();
+                noise.buffer = buffer;
+
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.setValueAtTime(400, now);
+                filter.frequency.exponentialRampToValueAtTime(40, now + 0.5);
+
+                const gain = this.ctx.createGain();
+                gain.gain.setValueAtTime(0.5, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.5);
+
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.ctx.destination);
+
+                noise.start(now);
+            }
+
+            playRoar() {
+                if (!this.initialized || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(60, now);
+                osc.frequency.linearRampToValueAtTime(40, now + 0.8);
+                
+                gain.gain.setValueAtTime(0.25, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.8);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.8);
+            }
+        }
+
+        const audio = new AudioSynth();
+
+        // --- GAME ENGINE & STATES ---
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // DOM Elements
+        const hud = document.getElementById('hud');
+        const touchControls = document.getElementById('touchControls');
+        const mainMenu = document.getElementById('mainMenu');
+        const gameOverMenu = document.getElementById('gameOverMenu');
+        const scoreVal = document.getElementById('scoreVal');
+        const speedVal = document.getElementById('speedVal');
+        const podCountVal = document.getElementById('podCountVal');
+        const boostBar = document.getElementById('boostBar');
+        const boostPercent = document.getElementById('boostPercent');
+        const bestScoreHUD = document.getElementById('bestScoreHUD');
+        const menuBestScore = document.getElementById('menuBestScore');
+        const finalScore = document.getElementById('finalScore');
+        const finalBest = document.getElementById('finalBest');
+        const deathReason = document.getElementById('deathReason');
+        const warningContainer = document.getElementById('warningContainer');
+        const warningMsg = document.getElementById('warningMsg');
+
+        // Buttons
+        const startBtn = document.getElementById('startBtn');
+        const restartBtn = document.getElementById('restartBtn');
+        const btnLeft = document.getElementById('btnLeft');
+        const btnRight = document.getElementById('btnRight');
+        const btnBoost = document.getElementById('btnBoost');
+        const btnGrapple = document.getElementById('btnGrapple');
+
+        // Window Sizing
+        let width = canvas.width = window.innerWidth;
+        let height = canvas.height = window.innerHeight;
+
+        window.addEventListener('resize', () => {
+            width = canvas.width = window.innerWidth;
+            height = canvas.height = window.innerHeight;
+        });
+
+        // Input States
+        const keys = {
+            left: false,
+            right: false,
+            thrust: false,
+            grapple: false
+        };
+
+        // Storage
+        let highData = localStorage.getItem('abyssal_drift_high') || 0;
+        bestScoreHUD.innerText = highData + 'm';
+        menuBestScore.innerText = highData + 'm';
+
+        // Listeners for Keyboard
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'KeyA' || e.code === 'ArrowLeft') keys.left = true;
+            if (e.code === 'KeyD' || e.code === 'ArrowRight') keys.right = true;
+            if (e.code === 'KeyW' || e.code === 'ArrowUp') keys.thrust = true;
+            if (e.code === 'Space') {
+                if (!keys.grapple) triggerGrapple();
+                keys.grapple = true;
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (e.code === 'KeyA' || e.code === 'ArrowLeft') keys.left = false;
+            if (e.code === 'KeyD' || e.code === 'ArrowRight') keys.right = false;
+            if (e.code === 'KeyW' || e.code === 'ArrowUp') keys.thrust = false;
+            if (e.code === 'Space') {
+                releaseGrapple();
+                keys.grapple = false;
+            }
+        });
+
+        // Touch Listeners
+        const addTouch = (btn, keyName, isGrapple = false) => {
+            btn.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                if (isGrapple && !keys[keyName]) triggerGrapple();
+                keys[keyName] = true;
+            });
+            btn.addEventListener('touchend', (e) => {
+                e.preventDefault();
+                if (isGrapple) releaseGrapple();
+                keys[keyName] = false;
+            });
+        };
+        addTouch(btnLeft, 'left');
+        addTouch(btnRight, 'right');
+        addTouch(btnBoost, 'thrust');
+        addTouch(btnGrapple, 'grapple', true);
+
+        // Mouse click triggers grapple toward click location
+        window.addEventListener('mousedown', (e) => {
+            if (gameState === 'PLAYING' && e.target === canvas) {
+                keys.grapple = true;
+                triggerGrapple(e.clientX, e.clientY);
+            }
+        });
+        window.addEventListener('mouseup', () => {
+            if (gameState === 'PLAYING') {
+                keys.grapple = false;
+                releaseGrapple();
+            }
+        });
+
+        // --- GAME VARIABLES & OBJECTS ---
+        let gameState = 'MENU'; // MENU, PLAYING, GAMEOVER
+        let distanceTraveled = 0;
+        let podCount = 0;
+        let cameraX = 0;
+        let cameraY = 0;
+
+        // Player Submarine Object
+        const sub = {
+            x: 200,
+            y: 300,
+            vx: 0,
+            vy: 0,
+            angle: 0, // In Radians
+            rotSpeed: 0.065,
+            acceleration: 0.28,
+            friction: 0.982,
+            radius: 16,
+            fuel: 100,
+            maxFuel: 100,
+            boostCost: 0.35,
+            fuelRegen: 0.08,
+            // Grapple cable properties
+            grappleActive: false,
+            grapplePoint: null,
+            grappleLength: 0,
+            grappleStiffness: 0.04
+        };
+
+        // Leviathan Creature Object
+        const leviathan = {
+            x: -600,
+            y: 300,
+            speed: 4.5,
+            baseSpeed: 4.5,
+            targetY: 300,
+            segments: [],
+            numSegments: 12,
+            mouthOpen: 0
+        };
+        for (let i = 0; i < leviathan.numSegments; i++) {
+            leviathan.segments.push({ x: leviathan.x - i * 25, y: 300 });
+        }
+
+        // Environment: Procedural Trench Cave Walls
+        let cavePointsTop = [];
+        let cavePointsBottom = [];
+        const segmentWidth = 80;
+        let highestGeneratedX = 0;
+
+        // Collectible Fuel/Oxygen Pods & Bioluminescent Particles
+        let energyPods = [];
+        let particles = [];
+        let ambientParticles = [];
+
+        // Initialize Floating Ambient Water Dust
+        for (let i = 0; i < 80; i++) {
+            ambientParticles.push({
+                x: Math.random() * width,
+                y: Math.random() * height,
+                size: Math.random() * 2 + 1,
+                alpha: Math.random() * 0.5 + 0.2,
+                vx: (Math.random() - 0.5) * 0.3,
+                vy: (Math.random() - 0.5) * 0.3
+            });
+        }
+
+        // --- PROCEDURAL GENERATION ---
+        function initCave() {
+            cavePointsTop = [];
+            cavePointsBottom = [];
+            highestGeneratedX = -400;
+
+            for (let i = 0; i < 25; i++) {
+                generateCaveSegment();
+            }
+        }
+
+        function generateCaveSegment() {
+            const x = highestGeneratedX + segmentWidth;
+            const trenchCenterY = Math.sin(x * 0.0015) * 200 + Math.cos(x * 0.003) * 100 + height / 2;
+            const trenchWidth = Math.max(280, 420 - (x * 0.0005)); // Narrower deep down
+
+            const topY = trenchCenterY - trenchWidth / 2 + (Math.random() * 40 - 20);
+            const bottomY = trenchCenterY + trenchWidth / 2 + (Math.random() * 40 - 20);
+
+            cavePointsTop.push({ x, y: topY });
+            cavePointsBottom.push({ x, y: bottomY });
+            highestGeneratedX = x;
+
+            // Spawn Energy Pods randomly along the cavern center
+            if (Math.random() < 0.45 && x > 400) {
+                energyPods.push({
+                    x: x + (Math.random() * 40 - 20),
+                    y: trenchCenterY + (Math.random() * (trenchWidth - 100) - (trenchWidth - 100) / 2),
+                    radius: 12,
+                    collected: false,
+                    pulse: Math.random() * Math.PI
+                });
+            }
+        }
+
+        // --- GRAPPLE MECHANICS ---
+        function triggerGrapple(targetScreenX = null, targetScreenY = null) {
+            audio.init();
+            let rayAngle = sub.angle;
+
+            // If mouse click position supplied, calculate angle toward click
+            if (targetScreenX !== null && targetScreenY !== null) {
+                const worldTargetX = targetScreenX + cameraX;
+                const worldTargetY = targetScreenY + cameraY;
+                rayAngle = Math.atan2(worldTargetY - sub.y, worldTargetX - sub.x);
+            }
+
+            // Raycast outward from sub position to find nearest cave wall point
+            let closestHit = null;
+            let minDistance = 450; // Max grapple range
+
+            // Helper for distance formula
+            const dist = (x1, y1, x2, y2) => Math.hypot(x2 - x1, y2 - y1);
+
+            // Test points along top and bottom cave walls
+            const allPoints = [...cavePointsTop, ...cavePointsBottom];
+            for (let pt of allPoints) {
+                const d = dist(sub.x, sub.y, pt.x, pt.y);
+                if (d < minDistance) {
+                    // Check angle match within ~60 degree cone of forward/click angle
+                    const angleToPt = Math.atan2(pt.y - sub.y, pt.x - sub.x);
+                    let angleDiff = Math.abs(angleToPt - rayAngle);
+                    angleDiff = Math.atan2(Math.sin(angleDiff), Math.cos(angleDiff)); // Normalize
+
+                    if (Math.abs(angleDiff) < Math.PI / 3) {
+                        minDistance = d;
+                        closestHit = { x: pt.x, y: pt.y };
+                    }
+                }
+            }
+
+            if (closestHit) {
+                sub.grappleActive = true;
+                sub.grapplePoint = closestHit;
+                sub.grappleLength = minDistance;
+                audio.playGrappleLatch();
+                createParticleBurst(closestHit.x, closestHit.y, '#ec4899', 8);
+            }
+        }
+
+        function releaseGrapple() {
+            sub.grappleActive = false;
+            sub.grapplePoint = null;
+        }
+
+        // --- PARTICLE EMITTER ---
+        function createParticleBurst(x, y, color, count = 10) {
+            for (let i = 0; i < count; i++) {
+                const pAngle = Math.random() * Math.PI * 2;
+                const pSpeed = Math.random() * 4 + 1;
+                particles.push({
+                    x, y,
+                    vx: Math.cos(pAngle) * pSpeed,
+                    vy: Math.sin(pAngle) * pSpeed,
+                    color,
+                    size: Math.random() * 4 + 2,
+                    life: 1.0,
+                    decay: Math.random() * 0.05 + 0.02
+                });
+            }
+        }
+
+        // --- GAME LOOP & UPDATES ---
+        function resetGame() {
+            sub.x = 200;
+            sub.y = height / 2;
+            sub.vx = 0;
+            sub.vy = 0;
+            sub.angle = 0;
+            sub.fuel = sub.maxFuel;
+            sub.grappleActive = false;
+            
+            distanceTraveled = 0;
+            podCount = 0;
+            
+            leviathan.x = -700;
+            leviathan.y = height / 2;
+            for (let i = 0; i < leviathan.numSegments; i++) {
+                leviathan.segments[i] = { x: leviathan.x - i * 25, y: height / 2 };
+            }
+
+            energyPods = [];
+            particles = [];
+            initCave();
+            
+            warningContainer.classList.add('opacity-0');
+            gameOverMenu.classList.add('hidden');
+            mainMenu.classList.add('hidden');
+            hud.classList.remove('hidden');
+            if (window.innerWidth < 640) touchControls.classList.remove('hidden');
+
+            gameState = 'PLAYING';
+        }
+
+        function update() {
+            if (gameState !== 'PLAYING') return;
+
+            // 1. Steering & Rotation
+            if (keys.left) sub.angle -= sub.rotSpeed;
+            if (keys.right) sub.angle += sub.rotSpeed;
+
+            // 2. Jet Thruster Propulsion
+            if (keys.thrust && sub.fuel > 0) {
+                sub.vx += Math.cos(sub.angle) * sub.acceleration;
+                sub.vy += Math.sin(sub.angle) * sub.acceleration;
+                sub.fuel = Math.max(0, sub.fuel - sub.boostCost);
+                audio.setThruster(true);
+
+                // Jet Exhaust Bubbles & Particles
+                const exhaustX = sub.x - Math.cos(sub.angle) * 18;
+                const exhaustY = sub.y - Math.sin(sub.angle) * 18;
+                if (Math.random() < 0.6) {
+                    particles.push({
+                        x: exhaustX,
+                        y: exhaustY,
+                        vx: -Math.cos(sub.angle + (Math.random() - 0.5) * 0.4) * (Math.random() * 4 + 2),
+                        vy: -Math.sin(sub.angle + (Math.random() - 0.5) * 0.4) * (Math.random() * 4 + 2),
+                        color: Math.random() > 0.3 ? '#06b6d4' : '#38bdf8',
+                        size: Math.random() * 5 + 2,
+                        life: 1.0,
+                        decay: 0.04
+                    });
+                }
+            } else {
+                audio.setThruster(false);
+                // Slow fuel regeneration when not boosting
+                sub.fuel = Math.min(sub.maxFuel, sub.fuel + sub.fuelRegen);
+            }
+
+            // 3. Grapple Physics Cable Hooking
+            if (sub.grappleActive && sub.grapplePoint) {
+                const dx = sub.grapplePoint.x - sub.x;
+                const dy = sub.grapplePoint.y - sub.y;
+                const dist = Math.hypot(dx, dy);
+
+                if (dist > sub.grappleLength) {
+                    // Apply spring / tension force pulling submarine toward anchor point
+                    const force = (dist - sub.grappleLength) * sub.grappleStiffness;
+                    sub.vx += (dx / dist) * force;
+                    sub.vy += (dy / dist) * force;
+                }
+
+                // Add slight swinging boost along cable tangent
+                if (keys.thrust) {
+                    sub.vx += Math.cos(sub.angle) * (sub.acceleration * 0.4);
+                    sub.vy += Math.sin(sub.angle) * (sub.acceleration * 0.4);
+                }
+            }
+
+            // 4. Inertia & Motion Updates
+            sub.vx *= sub.friction;
+            sub.vy *= sub.friction;
+            sub.x += sub.vx;
+            sub.y += sub.vy;
+
+            // Distance Progress Calculation
+            distanceTraveled = Math.max(distanceTraveled, Math.floor(sub.x / 10));
+
+            // Camera Tracking Smooth Follow
+            cameraX += (sub.x - width * 0.35 - cameraX) * 0.08;
+            cameraY += (sub.y - height * 0.5 - cameraY) * 0.08;
+
+            // Ensure procedurally generated cave extends ahead
+            if (sub.x + width > highestGeneratedX) {
+                generateCaveSegment();
+            }
+
+            // Clean up offscreen cave points behind camera
+            while (cavePointsTop.length > 0 && cavePointsTop[0].x < cameraX - 200) {
+                cavePointsTop.shift();
+                cavePointsBottom.shift();
+            }
+
+            // 5. Collision Detection with Cavern Walls
+            for (let i = 0; i < cavePointsTop.length - 1; i++) {
+                const ptTop = cavePointsTop[i];
+                const ptBot = cavePointsBottom[i];
+
+                if (Math.abs(sub.x - ptTop.x) < segmentWidth) {
+                    // Top Wall Collision
+                    if (sub.y - sub.radius < ptTop.y) {
+                        triggerGameOver("Submarine crushed against trench ceiling");
+                        return;
+                    }
+                    // Bottom Wall Collision
+                    if (sub.y + sub.radius > ptBot.y) {
+                        triggerGameOver("Submarine crashed into cavern floor");
+                        return;
+                    }
+                }
+            }
+
+            // 6. Energy Pod Collection
+            energyPods.forEach(pod => {
+                if (!pod.collected) {
+                    pod.pulse += 0.05;
+                    const d = Math.hypot(pod.x - sub.x, pod.y - sub.y);
+                    if (d < sub.radius + pod.radius) {
+                        pod.collected = true;
+                        sub.fuel = Math.min(sub.maxFuel, sub.fuel + 45);
+                        podCount++;
+                        audio.playPickup();
+                        createParticleBurst(pod.x, pod.y, '#34d399', 12);
+                    }
+                }
+            });
+
+            // 7. Leviathan AI & Pursuit Logic
+            const distFromLeviathan = sub.x - leviathan.x;
+            leviathan.targetY = sub.y;
+            
+            // Leviathan accelerates if sub is slow, or if sub is far ahead
+            let leviSpeedMod = distFromLeviathan > 700 ? 1.5 : (distFromLeviathan < 300 ? 0.85 : 1.1);
+            leviathan.x += leviathan.baseSpeed * leviSpeedMod;
+            leviathan.y += (leviathan.targetY - leviathan.y) * 0.04;
+
+            // Update Leviathan snake body segments
+            leviathan.segments[0] = { x: leviathan.x, y: leviathan.y };
+            for (let i = 1; i < leviathan.numSegments; i++) {
+                const prev = leviathan.segments[i - 1];
+                const curr = leviathan.segments[i];
+                const angle = Math.atan2(prev.y - curr.y, prev.x - curr.x);
+                curr.x = prev.x - Math.cos(angle) * 25;
+                curr.y = prev.y - Math.sin(angle) * 25;
+            }
+
+            // Proximity Warning Banner
+            if (distFromLeviathan < 500) {
+                warningContainer.classList.remove('opacity-0');
+                if (Math.random() < 0.02) audio.playRoar();
+            } else {
+                warningContainer.classList.add('opacity-0');
+            }
+
+            // Leviathan Attack Collision
+            if (distFromLeviathan < 40 && Math.abs(sub.y - leviathan.y) < 45) {
+                triggerGameOver("Devoured by Deep-Sea Leviathan");
+                return;
+            }
+
+            // 8. Particle Updates
+            particles.forEach((p, idx) => {
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= p.decay;
+                if (p.life <= 0) particles.splice(idx, 1);
+            });
+
+            // Update HUD Stats
+            scoreVal.innerText = distanceTraveled;
+            podCountVal.innerText = podCount;
+            const currentSpeed = Math.round(Math.hypot(sub.vx, sub.vy) * 8);
+            speedVal.innerText = currentSpeed;
+
+            const fuelPct = Math.round((sub.fuel / sub.maxFuel) * 100);
+            boostPercent.innerText = `${fuelPct}%`;
+            boostBar.style.width = `${fuelPct}%`;
+        }
+
+        // --- RENDERING PIPELINE ---
+        function draw() {
+            ctx.clearRect(0, 0, width, height);
+
+            ctx.save();
+            ctx.translate(-cameraX, -cameraY);
+
+            // A. Draw Cavern Background Fill & Walls
+            if (cavePointsTop.length > 1) {
+                // Top Cave Mass
+                ctx.beginPath();
+                ctx.moveTo(cavePointsTop[0].x, cavePointsTop[0].y - 600);
+                for (let pt of cavePointsTop) ctx.lineTo(pt.x, pt.y);
+                ctx.lineTo(cavePointsTop[cavePointsTop.length - 1].x, cavePointsTop[cavePointsTop.length - 1].y - 600);
+                ctx.closePath();
+                ctx.fillStyle = '#010a14';
+                ctx.fill();
+                ctx.strokeStyle = '#06b6d4';
+                ctx.lineWidth = 3;
+                ctx.shadowColor = '#06b6d4';
+                ctx.shadowBlur = 8;
+                ctx.stroke();
+
+                // Bottom Cave Mass
+                ctx.beginPath();
+                ctx.moveTo(cavePointsBottom[0].x, cavePointsBottom[0].y + 600);
+                for (let pt of cavePointsBottom) ctx.lineTo(pt.x, pt.y);
+                ctx.lineTo(cavePointsBottom[cavePointsBottom.length - 1].x, cavePointsBottom[cavePointsBottom.length - 1].y + 600);
+                ctx.closePath();
+                ctx.fillStyle = '#010a14';
+                ctx.fill();
+                ctx.strokeStyle = '#06b6d4';
+                ctx.lineWidth = 3;
+                ctx.stroke();
+                ctx.shadowBlur = 0; // Reset
+            }
+
+            // B. Draw Energy Pods
+            energyPods.forEach(pod => {
+                if (!pod.collected) {
+                    const glow = Math.sin(pod.pulse) * 4;
+                    ctx.beginPath();
+                    ctx.arc(pod.x, pod.y, pod.radius + glow / 2, 0, Math.PI * 2);
+                    ctx.fillStyle = '#34d399';
+                    ctx.shadowColor = '#10b981';
+                    ctx.shadowBlur = 12;
+                    ctx.fill();
+                    ctx.shadowBlur = 0;
+
+                    // Inner Core
+                    ctx.beginPath();
+                    ctx.arc(pod.x, pod.y, pod.radius * 0.5, 0, Math.PI * 2);
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fill();
+                }
+            });
+
+            // C. Draw Particles (Jet Exhaust & Burst FX)
+            particles.forEach(p => {
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                ctx.fillStyle = p.color;
+                ctx.globalAlpha = p.life;
+                ctx.fill();
+                ctx.globalAlpha = 1.0;
+            });
+
+            // D. Draw Grapple Cable Line
+            if (sub.grappleActive && sub.grapplePoint) {
+                ctx.beginPath();
+                ctx.moveTo(sub.x, sub.y);
+                ctx.lineTo(sub.grapplePoint.x, sub.grapplePoint.y);
+                ctx.strokeStyle = '#ec4899';
+                ctx.lineWidth = 2.5;
+                ctx.shadowColor = '#f43f5e';
+                ctx.shadowBlur = 10;
+                ctx.setLineDash([6, 4]);
+                ctx.stroke();
+                ctx.setLineDash([]);
+                ctx.shadowBlur = 0;
+
+                // Anchor Node Effect
+                ctx.beginPath();
+                ctx.arc(sub.grapplePoint.x, sub.grapplePoint.y, 5, 0, Math.PI * 2);
+                ctx.fillStyle = '#f43f5e';
+                ctx.fill();
+            }
+
+            // E. Draw Player Submarine (Rocket-League Style Jet Sub)
+            ctx.save();
+            ctx.translate(sub.x, sub.y);
+            ctx.rotate(sub.angle);
+
+            // Submarine Body Outer Glow & Shell
+            ctx.shadowColor = '#38bdf8';
+            ctx.shadowBlur = keys.thrust ? 15 : 6;
+
+            // Main Hull
+            ctx.beginPath();
+            ctx.ellipse(0, 0, 20, 11, 0, 0, Math.PI * 2);
+            ctx.fillStyle = '#0e7490';
+            ctx.fill();
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            // Cockpit Glass Canopy
+            ctx.beginPath();
+            ctx.ellipse(6, -2, 8, 5, 0, 0, Math.PI * 2);
+            ctx.fillStyle = '#67e8f9';
+            ctx.fill();
+
+            // Rear Jet Thruster Ring
+            ctx.beginPath();
+            ctx.rect(-20, -6, 4, 12);
+            ctx.fillStyle = '#155e75';
+            ctx.fill();
+
+            // Rear Stabilizer Fins
+            ctx.beginPath();
+            ctx.moveTo(-12, -11);
+            ctx.lineTo(-4, -11);
+            ctx.lineTo(-10, -6);
+            ctx.closePath();
+            ctx.fillStyle = '#0284c7';
+            ctx.fill();
+
+            ctx.beginPath();
+            ctx.moveTo(-12, 11);
+            ctx.lineTo(-4, 11);
+            ctx.lineTo(-10, 6);
+            ctx.closePath();
+            ctx.fillStyle = '#0284c7';
+            ctx.fill();
+
+            ctx.restore();
+            ctx.shadowBlur = 0; // Clear
+
+            // F. Draw Leviathan Creature (Glowing Shadow Monster)
+            ctx.save();
+            for (let i = leviathan.numSegments - 1; i >= 0; i--) {
+                const seg = leviathan.segments[i];
+                const radius = i === 0 ? 32 : Math.max(8, 28 - i * 1.8);
+
+                ctx.beginPath();
+                ctx.arc(seg.x, seg.y, radius, 0, Math.PI * 2);
+                ctx.fillStyle = i === 0 ? '#831843' : '#4c0519';
+                ctx.shadowColor = '#be123c';
+                ctx.shadowBlur = 12;
+                ctx.fill();
+
+                // Glowing Bioluminescent Spine Nodes
+                if (i % 2 === 0) {
+                    ctx.beginPath();
+                    ctx.arc(seg.x, seg.y, radius * 0.35, 0, Math.PI * 2);
+                    ctx.fillStyle = '#fb7185';
+                    ctx.fill();
+                }
+            }
+
+            // Leviathan Glowing Eyes
+            if (leviathan.segments.length > 0) {
+                const head = leviathan.segments[0];
+                ctx.beginPath();
+                ctx.arc(head.x + 8, head.y - 10, 5, 0, Math.PI * 2);
+                ctx.arc(head.x + 8, head.y + 10, 5, 0, Math.PI * 2);
+                ctx.fillStyle = '#ffe4e6';
+                ctx.shadowColor = '#fda4af';
+                ctx.shadowBlur = 10;
+                ctx.fill();
+            }
+            ctx.restore();
+
+            ctx.restore(); // Restore Camera Coordinates
+
+            // G. Draw Screen Space Ambient Floating Particles
+            ambientParticles.forEach(ap => {
+                ap.x += ap.vx;
+                ap.y += ap.vy;
+                if (ap.x < 0) ap.x = width;
+                if (ap.x > width) ap.x = 0;
+                if (ap.y < 0) ap.y = height;
+                if (ap.y > height) ap.y = 0;
+
+                ctx.beginPath();
+                ctx.arc(ap.x, ap.y, ap.size, 0, Math.PI * 2);
+                ctx.fillStyle = '#38bdf8';
+                ctx.globalAlpha = ap.alpha * 0.4;
+                ctx.fill();
+                ctx.globalAlpha = 1.0;
+            });
+        }
+
+        function triggerGameOver(reason) {
+            gameState = 'GAMEOVER';
+            audio.setThruster(false);
+            audio.playCrash();
+
+            deathReason.innerText = reason;
+            finalScore.innerText = `${distanceTraveled}m`;
+
+            if (distanceTraveled > highData) {
+                highData = distanceTraveled;
+                localStorage.setItem('abyssal_drift_high', highData);
+                bestScoreHUD.innerText = highData + 'm';
+            }
+            finalBest.innerText = `${highData}m`;
+
+            hud.classList.add('hidden');
+            touchControls.classList.add('hidden');
+            gameOverMenu.classList.remove('hidden');
+        }
+
+        // --- MAIN LOOP ---
+        function loop() {
+            update();
+            draw();
+            requestAnimationFrame(loop);
+        }
+
+        // Event Start / Restart Handlers
+        startBtn.addEventListener('click', () => {
+            audio.init();
+            resetGame();
+        });
+
+        restartBtn.addEventListener('click', () => {
+            resetGame();
+        });
+
+        // Start Canvas Render Loop
+        loop();
+    </script>
+</body>
+</html>
